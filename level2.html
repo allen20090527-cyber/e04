@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>數字打字練習遊戲</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans",Helvetica,Arial;}
+    body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:linear-gradient(180deg,#0f172a,#0b1220);color:#e6eef8}
+    .card{width:680px;max-width:95%;background:rgba(255,255,255,0.04);padding:28px;border-radius:14px;box-shadow:0 8px 30px rgba(2,6,23,0.6);}
+    h1{margin:0 0 12px 0;font-size:20px}
+    .meta{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+    .timer{font-weight:700;font-size:20px;padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:8px}
+    .score{padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:8px}
+    .number-box{font-family:monospace;font-size:28px;background:rgba(255,255,255,0.02);padding:18px;border-radius:10px;display:flex;justify-content:center;align-items:center;margin-bottom:14px}
+    .controls{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    input[type="text"]{flex:1;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;font-size:16px;outline:none}
+    button{padding:10px 14px;border-radius:10px;border:0;background:#0ea5a5;color:#012;cursor:pointer;font-weight:700}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit}
+    .hint{font-size:13px;color:rgba(230,238,248,0.75);margin-top:12px}
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
+    .progress{height:10px;background:rgba(255,255,255,0.04);border-radius:10px;overflow:hidden;flex:1;margin-left:12px}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#06b6d4);width:0%}
+    .big-message{font-size:18px;font-weight:700;margin-top:12px}
+  </style>
+</head>
+<body>
+  <div class="card" role="application" aria-labelledby="title">
+    <h1 id="title">數字打字練習（10位數）</h1>
+    <div class="meta">
+      <div class="timer" id="timer">02:20</div>
+      <div class="score" id="score">答對：0</div>
+      <div style="margin-left:auto">目標：在時間內超過 20 題  →  會跳轉到 certificate.html</div>
+    </div>
+
+    <div class="number-box" id="numberBox" aria-live="polite">-</div>
+
+    <div class="controls">
+      <input id="answer" inputmode="numeric" autocomplete="off" placeholder="輸入顯示的 10 個數字並按 Enter 或按送出" aria-label="輸入答案">
+      <button id="submitBtn">送出</button>
+      <button id="startBtn" class="secondary">開始 / 重新開始</button>
+    </div>
+
+    <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+    <div class="hint">每組題目為隨機 10 位數字。計時 2 分 20 秒，答對超過 20 題會自動導向 <code>certificate.html</code>。按「開始 / 重新開始」重新開始遊戲。</div>
+
+    <div class="big-message" id="message" aria-live="polite"></div>
+  </div>
+
+  <script>
+    // DOM
+    const numberBox = document.getElementById('numberBox');
+    const answerInput = document.getElementById('answer');
+    const submitBtn = document.getElementById('submitBtn');
+    const startBtn = document.getElementById('startBtn');
+    const timerEl = document.getElementById('timer');
+    const scoreEl = document.getElementById('score');
+    const progressBar = document.getElementById('progressBar');
+    const messageEl = document.getElementById('message');
+
+    // Game state
+    let current = '';
+    let correctCount = 0;
+    let totalTime = 140; // seconds (2 minutes 20 seconds)
+    let remaining = totalTime;
+    let timerId = null;
+    let running = false;
+
+    function genNumber(){
+      // generate exactly 10 digits (leading zeros allowed)
+      let s = '';
+      for(let i=0;i<10;i++) s += Math.floor(Math.random()*10);
+      return s;
+    }
+
+    function newQuestion(){
+      current = genNumber();
+      numberBox.textContent = current;
+      // focus input and clear
+      answerInput.value = '';
+      answerInput.focus();
+    }
+
+    function updateScore(){
+      scoreEl.textContent = `答對：${correctCount}`;
+      // progress: if target is 21 answers for >20, show fraction of 21
+      const pct = Math.min(100, Math.round((correctCount/21)*100));
+      progressBar.style.width = pct + '%';
+    }
+
+    function formatTime(sec){
+      const m = Math.floor(sec/60).toString().padStart(2,'0');
+      const s = (sec%60).toString().padStart(2,'0');
+      return `${m}:${s}`;
+    }
+
+    function tick(){
+      remaining--;
+      timerEl.textContent = formatTime(remaining);
+      if(remaining <= 0){
+        endGame(false);
+      }
+    }
+
+    function startGame(){
+      // reset
+      if(timerId) clearInterval(timerId);
+      correctCount = 0;
+      remaining = totalTime;
+      running = true;
+      messageEl.textContent = '';
+      updateScore();
+      timerEl.textContent = formatTime(remaining);
+      newQuestion();
+      // start timer
+      timerId = setInterval(()=>{
+        tick();
+      },1000);
+    }
+
+    function endGame(wonByRedirect){
+      running = false;
+      if(timerId) clearInterval(timerId);
+      answerInput.disabled = true;
+      submitBtn.disabled = true;
+      startBtn.disabled = false;
+      if(wonByRedirect){
+        // in case redirect was prevented, still show message
+        messageEl.innerHTML = '已達成目標，正在導向 certificate.html...';
+      } else {
+        messageEl.innerHTML = `時間到！你答對 ${correctCount} 題。`;
+      }
+    }
+
+    submitBtn.addEventListener('click', ()=>{
+      if(!running) return;
+      const v = answerInput.value.trim();
+      if(v === current){
+        correctCount += 1;
+        updateScore();
+        // immediate check for redirect condition: "超過 20 題"
+        if(correctCount > 20){
+          // redirect to certificate.html
+          // small delay so user sees the increment
+          messageEl.textContent = '恭喜！已達成超過 20 題，準備導向 certificate.html';
+          // stop timer
+          if(timerId) clearInterval(timerId);
+          // short pause to show message then redirect
+          setTimeout(()=>{
+            window.location.href = 'certificate.html';
+          },350);
+          return;
+        }
+        newQuestion();
+      } else {
+        // optional: give subtle feedback
+        // do nothing but clear input so player tries again
+        answerInput.select();
+      }
+    });
+
+    // submit on Enter
+    answerInput.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        submitBtn.click();
+      }
+    });
+
+    startBtn.addEventListener('click', ()=>{
+      answerInput.disabled = false;
+      submitBtn.disabled = false;
+      startBtn.disabled = true;
+      startGame();
+    });
+
+    // initialize UI state
+    timerEl.textContent = formatTime(totalTime);
+    scoreEl.textContent = '答對：0';
+    numberBox.textContent = '按「開始 / 重新開始」開始遊戲';
+    progressBar.style.width = '0%';
+    answerInput.disabled = true;
+
+    // accessibility: focus start button so keyboard users can start
+    startBtn.focus();
+  </script>
+</body>
+</html>

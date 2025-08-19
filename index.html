@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>練習打字遊戲</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--success:#10b981}
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071129 0%, #081827 100%);color:#e6eef6}
+    .wrap{max-width:760px;margin:48px auto;padding:24px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;justify-content:space-between}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#7c3aed);color:#022; border:none}
+
+    .card{margin-top:20px;padding:20px;border-radius:12px;background:rgba(255,255,255,0.02);display:grid;grid-template-columns:1fr 260px;gap:16px;align-items:center}
+    .word-area{display:flex;flex-direction:column;gap:12px}
+    .prompt{font-size:28px;letter-spacing:1px}
+    .meta{color:var(--muted);font-size:13px}
+
+    .input-area{display:flex;flex-direction:column;gap:10px}
+    input[type="text"]{padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;font-size:16px}
+    .submit-row{display:flex;gap:8px}
+
+    .status{display:flex;gap:12px;align-items:center}
+    .pill{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.02);font-size:13px}
+    .score{font-weight:600}
+    .feedback{height:20px;font-size:14px}
+
+    footer{margin-top:16px;color:var(--muted);font-size:13px}
+
+    @media (max-width:720px){.card{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="wrap" role="main">
+    <header>
+      <h1>練習打字遊戲</h1>
+      <div class="controls">
+        <button id="newBtn" class="btn">換題</button>
+        <button id="resetBtn" class="btn">重置</button>
+        <button id="startBtn" class="btn primary">開始</button>
+      </div>
+    </header>
+
+    <section class="card" aria-live="polite">
+      <div class="word-area">
+        <div class="meta">請打出畫面中的單字，大小寫不拘（按 Enter 提交）</div>
+        <div id="prompt" class="prompt" aria-label="提示單字">loading</div>
+        <div class="meta">單字來源：隨機英文常用單字</div>
+      </div>
+
+      <div class="input-area">
+        <label for="answer" class="meta">你的答案</label>
+        <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="feedback" />
+        <div class="submit-row">
+          <button id="submitBtn" class="btn primary">送出</button>
+          <div class="status">
+            <div class="pill">時間 <span id="timer">02:00</span></div>
+            <div class="pill">得分 <span id="score" class="score">0</span></div>
+            <div class="pill">正確題數 <span id="correctCount">0</span></div>
+          </div>
+        </div>
+        <div id="feedback" class="feedback" role="status"></div>
+      </div>
+    </section>
+
+    <footer>完成 12 題且在 2 分鐘內，將自動跳轉至下一關。若時間到未達標，會顯示挑戰失敗。</footer>
+  </div>
+
+<script>
+// 可自訂單字清單
+const words = [
+  'apple','banana','orange','computer','keyboard','monitor','javascript','function','variable','challenge',
+  'practice','random','keyboard','coffee','developer','javascript','program','typing','speed','accuracy',
+  'mountain','river','ocean','weather','picture','language','science','museum','planet','galaxy'
+];
+
+// UI 元件
+const promptEl = document.getElementById('prompt');
+const answerEl = document.getElementById('answer');
+const submitBtn = document.getElementById('submitBtn');
+const newBtn = document.getElementById('newBtn');
+const resetBtn = document.getElementById('resetBtn');
+const startBtn = document.getElementById('startBtn');
+const feedbackEl = document.getElementById('feedback');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const correctCountEl = document.getElementById('correctCount');
+
+let current = '';
+let score = 0;
+let correctCount = 0;
+let timer = 120; // 2 分鐘倒數
+let timerInterval = null;
+let started = false;
+
+function pickWord(){
+  const i = Math.floor(Math.random() * words.length);
+  return words[i];
+}
+
+function newWord(){
+  current = pickWord();
+  promptEl.textContent = current;
+  answerEl.value = '';
+  answerEl.focus();
+  feedbackEl.textContent = '';
+}
+
+function startGame(){
+  if(started) return;
+  started = true;
+  startBtn.textContent = '進行中';
+  timer = 120;
+  timerEl.textContent = formatTime(timer);
+  timerInterval = setInterval(()=>{
+    timer--;
+    timerEl.textContent = formatTime(timer);
+    if(timer <= 0){
+      clearInterval(timerInterval);
+      started = false;
+      if(correctCount < 12){
+        feedbackEl.textContent = '挑戰失敗，請再試一次！';
+        feedbackEl.style.color = 'red';
+      }
+    }
+  }, 1000);
+  score = 0; correctCount = 0; updateScore(); newWord();
+}
+
+function resetGame(){
+  clearInterval(timerInterval);
+  timerInterval = null; started = false;
+  startBtn.textContent = '開始';
+  timer = 120; timerEl.textContent = formatTime(timer);
+  score = 0; correctCount = 0; updateScore();
+  promptEl.textContent = 'loading'; feedbackEl.textContent = '';
+}
+
+function submitAnswer(){
+  const ans = answerEl.value.trim();
+  if(!started){ feedbackEl.textContent = '請先按「開始」開始遊戲。'; return; }
+  if(ans.length === 0){ feedbackEl.textContent = '答案不可為空白。'; return; }
+
+  if(ans.toLowerCase() === current.toLowerCase()){
+    score += 10;
+    correctCount += 1;
+    feedbackEl.textContent = '正確！換下一題';
+    feedbackEl.style.color = '';
+    updateScore();
+    if(correctCount >= 12 && timer > 0){
+      window.location.href = 'level2.html';
+    } else {
+      setTimeout(newWord, 300);
+    }
+  } else {
+    feedbackEl.textContent = '錯誤，請再試一次。';
+    feedbackEl.style.color = 'var(--accent)';
+  }
+}
+
+function updateScore(){
+  scoreEl.textContent = score;
+  correctCountEl.textContent = correctCount;
+}
+
+function formatTime(s){
+  const mm = String(Math.floor(s/60)).padStart(2,'0');
+  const ss = String(s%60).padStart(2,'0');
+  return `${mm}:${ss}`;
+}
+
+// 事件綁定
+submitBtn.addEventListener('click', submitAnswer);
+newBtn.addEventListener('click', ()=>{ newWord(); feedbackEl.textContent = ''; });
+resetBtn.addEventListener('click', resetGame);
+startBtn.addEventListener('click', startGame);
+
+answerEl.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    submitAnswer();
+  }
+});
+
+// 初始題目（尚未開始）
+promptEl.textContent = '按「開始」取得第一個單字。';
+</script>
+</body>
+</html>
